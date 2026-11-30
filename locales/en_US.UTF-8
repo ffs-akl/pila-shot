@@ -1,1 +1,8 @@
+error.screenshot_failed=Screenshot failed
+error.portal_connection=Failed to connect to Screenshot Portal
+error.screenshot_cancelled=Screenshot cancelled or Portal returned an error
+error.invalid_screenshot_uri=Failed to parse screenshot URI
+error.not_local_file_uri=Portal returned a non-local file URI
+error.open_portal_file=Failed to read screenshot returned by Portal
+error.write_stdout=Failed to write screenshot data to stdout
 
