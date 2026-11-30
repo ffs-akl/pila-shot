@@ -1,0 +1,36 @@
+# Maintainer: Your Name <you@example.com>
+
+pkgname=pila-shot
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A desktop screenshot utility using the XDG Screenshot Portal"
+arch=('x86_64')
+url="https://github.com/ffs-akl/pila-shot"
+license=('MIT')
+
+depends=('xdg-desktop-portal')
+makedepends=('cargo' 'git')
+
+source=("$pkgname::git+https://github.com/ffs-akl/pila-shot.git")
+sha256sums=('SKIP')
+
+prepare() {
+    cd "$srcdir/$pkgname"
+
+    export CARGO_HOME="$srcdir/cargo-home"
+    cargo fetch --locked
+}
+
+build() {
+    cd "$srcdir/$pkgname"
+
+    export CARGO_HOME="$srcdir/cargo-home"
+    cargo build --release --frozen
+}
+
+package() {
+    cd "$srcdir/$pkgname"
+
+    install -Dm755 "target/release/pila-shot" \
+        "$pkgdir/usr/bin/pila-shot"
+}
