@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
-const ZH_CN: &str = include_str!("../locales/zh_CN.UTF-8/messages.txt");
-const EN_US: &str = include_str!("../locales/en_US.UTF-8/messages.txt");
+const ZH_CN: &str = include_str!("../locales/zh_CN.UTF-8");
+const EN_US: &str = include_str!("../locales/en_US.UTF-8");
 
 static CATALOG: OnceLock<&'static str> = OnceLock::new();
 
