@@ -1,10 +1,8 @@
 use anyhow::{anyhow, Context, Result};
 use ashpd::desktop::screenshot::Screenshot;
-use std::fs::{self, File, OpenOptions};
-use std::io;
-use std::path::PathBuf;
+use std::io::Write;
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
 const ZH_CN: &str = include_str!("../locales/zh_CN.UTF-8");
@@ -29,7 +27,10 @@ fn catalog() -> &'static str {
             .replace('-', "_")
             .to_ascii_lowercase();
 
-        if language == "en_us" || language.starts_with("en_") || language == "en" {
+        if language == "en_us"
+            || language.starts_with("en_")
+            || language == "en"
+        {
             EN_US
         } else {
             ZH_CN
@@ -37,8 +38,8 @@ fn catalog() -> &'static str {
     })
 }
 
-/// Look up a translated message by key. Missing keys are returned verbatim,
-/// making it safe to add translations incrementally.
+/// Look up a translated message by key.
+/// Missing keys are returned verbatim.
 fn tr(key: &str) -> String {
     catalog()
         .lines()
@@ -74,55 +75,48 @@ async fn run() -> Result<()> {
 
     // 3. Convert the returned URI to a local file path.
     let uri = screenshot.uri();
+
     let source_path = Url::parse(uri.as_str())
         .context(tr("error.invalid_screenshot_uri"))?
         .to_file_path()
         .map_err(|_| anyhow!("{}", tr("error.not_local_file_uri")))?;
 
-    // 4. Find the user's XDG Pictures directory.
-    let pictures_dir =
-        dirs::picture_dir().context(tr("error.pictures_directory"))?;
+    // 4. Read screenshot data returned by the Portal.
+    let image = std::fs::read(&source_path)
+        .context(tr("error.open_portal_file"))?;
 
-    // 5. Create the localized output directory.
-    let output_dir = pictures_dir.join(tr("directory.name"));
-    fs::create_dir_all(&output_dir)
-        .context(tr("error.create_directory"))?;
+    // 5. Launch Satty and pass PNG data through stdin.
+    let mut child = Command::new("satty")
+        .arg("--filename")
+        .arg("-")
+        .stdin(Stdio::piped())
+        .spawn()
+        .context(tr("error.satty_launch"))?;
 
-    // 6. Generate a unique filename.
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .context(tr("error.system_time"))?;
+    // 6. Write image data to Satty.
+    let mut stdin = child
+        .stdin
+        .take()
+        .context(tr("error.satty_stdin"))?;
 
-    let filename = format!(
-        "screenshot_{}_{}.png",
-        timestamp.as_secs(),
-        timestamp.subsec_nanos()
-    );
-    let output_path: PathBuf = output_dir.join(filename);
+    stdin
+        .write_all(&image)
+        .context(tr("error.satty_write"))?;
 
-    // 7. Copy the screenshot without overwriting an existing file.
-    let mut source =
-        File::open(&source_path).context(tr("error.open_portal_file"))?;
+    // Close stdin so Satty knows the image input is complete.
+    drop(stdin);
 
-    let mut destination = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&output_path)
-        .context(tr("error.create_screenshot_file"))?;
+    // 7. Wait for Satty to exit.
+    let status = child
+        .wait()
+        .context(tr("error.satty_wait"))?;
 
-    if let Err(error) = io::copy(&mut source, &mut destination) {
-        drop(destination);
-        let _ = fs::remove_file(&output_path);
-        return Err(error).context(tr("error.save_screenshot"));
+    if !status.success() {
+        anyhow::bail!(
+            "{}: {status}",
+            tr("error.satty_failed")
+        );
     }
-
-    eprintln!("{}: {}", tr("message.saved_to"), output_path.display());
-
-    // Preserve the original behavior: write the PNG bytes to stdout.
-    let mut file =
-        File::open(&output_path).context(tr("error.open_saved_file"))?;
-    io::copy(&mut file, &mut io::stdout())
-        .context(tr("error.write_stdout"))?;
 
     Ok(())
 }
